@@ -237,7 +237,21 @@ public class ManagedRegionBroker extends RegionBroker {
 
     @Override
     public Subscription addConsumer(ConnectionContext context, ConsumerInfo info) throws Exception {
-        Subscription sub = super.addConsumer(context, info);
+        Subscription sub;
+        try {
+            sub = super.addConsumer(context, info);
+        } catch (Exception e) {
+            // a rejected subscription must not leave its MBean registered
+            for (Subscription rejected : subscriptionMap.keySet()) {
+                if (rejected.getConsumerInfo().getConsumerId().equals(info.getConsumerId())) {
+                    ObjectName name = subscriptionMap.remove(rejected);
+                    if (name != null) {
+                        unregisterSubscription(name, false);
+                    }
+                }
+            }
+            throw e;
+        }
         SubscriptionKey subscriptionKey = new SubscriptionKey(sub.getContext().getClientId(), sub.getConsumerInfo().getSubscriptionName());
         ObjectName inactiveName = subscriptionKeys.get(subscriptionKey);
         if (inactiveName != null) {
